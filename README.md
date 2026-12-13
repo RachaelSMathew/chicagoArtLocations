@@ -1,30 +1,34 @@
 # chicagoArtLocations
 
-Using the [official Chicago city data catalogue](https://data.cityofchicago.org/Parks-Recreation/Parks-Chicago-Park-District-Artworks-current-/e9ef-hrzb) and sending a GET request to [this endpoint](https://data.cityofchicago.org/resource/we8h-apcf.json) which stores location data, I am finding the nearest art locations to the user's current coordinate. 
+Using the [official Chicago city data catalog](https://data.cityofchicago.org/Parks-Recreation/Parks-Chicago-Park-District-Artworks-current-/e9ef-hrzb) to find which art locations are closest to a user's current location. I am using a KD Tree to find the closest locations efficiently instead of brute force (because there are 490 locations, which would take a while). To retrieve locations, I send a GET request to [this endpoint](https://data.cityofchicago.org/resource/we8h-apcf.json), which stores location data such as coordinates, artist name, description, etc. 
 
-**How it works**: After the initial load, 20 results will initially appear, and when the user scrolls to the bottom, a loading icon should appear, and then more results should appear. The user can use the search bar to find the closest points that also contain a certain keyword. When the search query has quotations around it, then an exact search is done, searching for an artwork_title field that matches the query. Exact search(can also be triggered by clicking on a search result or a map marker) will return all the results at once because the results are taken directly from OpenSearch.
+**How it works**: When the FastAPI app starts, it builds a KD tree in memory, and the FastAPI server is hosted on Render's free tier. After loading, the user sees results from the closest art location to the furthest (as the user scrolls down, the locations become further away). The user can use the search bar to find the closest points that also contain a certain keyword. If you use this project locally, the search bar allows exact, plain substring matches and semantic searches using OpenSearch's hybrid search. Production doesn't use OpenSearch; instead, it uses exact search or a plain substring match across title, artist, description, and address. Additionally, it checks locations in increments of 20 (i.e., if the first 20 locations don't contain a specific keyword, it moves on to the next 20, etc.). When the search query is in quotation marks, it performs an exact search, matching the artwork_title field to the query. Exact search (which can also be triggered by clicking a search result or a map marker) returns all results at once because it pulls directly from OpenSearch. 
 
-**Note**: The very first time you enter the website, it may take a couple of minutes to load because the Render server, which is storing the art location data, (specifically the web service instance) spins down after 15 min. of inactivity
+**Note**: The very first time you enter the website, it may take a couple of minutes to load because the Render server, which stores the art location data (specifically the web service instance) **spins down after 15 min. of inactivity**
 
 ## Tools used
 - BE
   - KD Tree
     - to find 20 closest locations to the current point
-  - Binary tree
-    - to sort the 20 locations the KD tree returns
+  - Bounded min-heap
+    - sorts the 20 closest results from the KD tree 
     - has the same sorting runtime and storage as `array.sort()`
-  - Opensearch (only used locally)
+  - OpenSearch (only used locally)
     - uses advanced search to find a location that contains or partially contains the query search
+    - Hybrid search: the search combines a keyword query over weighted fields (title ×2, artist ×2, description ×1.5, and so on) with neural queries on title and description embeddings (all-MiniLM-L6-v2, 384 dimensions). Scores are min-max normalized, weighted 0.8/0.2, then re-weighted locally to 90% relevance and 10% distance.
   - Render
-    - stores and creates the KD Tree used to find k nearest points to current location  
+    -  hosts the FastAPI server
   - FastAPI
-    - used to create the endpoint to do a search (`/newsearch/`), which is called from the FE
+    - builds the KD Tree in memory on startup and serves the search endpoint (/newsearch/)
   - Python 
 - FE
   - mapbox
   - React.js
-  - haversine-distance npm package
   - axios
+  - Bootstrap/react-bootstrap
+  - framer-motion
+  - styled-components
+  - typewriter-effect
 
 ## How to run:
 - clone repo
@@ -55,4 +59,4 @@ Using the [official Chicago city data catalogue](https://data.cityofchicago.org/
 
 
 ## Future Plans:
-- When a user inputs a search query, right now OpenSearch only filters out results that have a score of 0.01 or greater. I want to advance this search by decreasing the filter score in OS as the user scrolls down the search results from the front end. 
+- When a user inputs a search query locally, right now OpenSearch only uses results that have a score of 0.1 or greater. I want to improve this search by dynamically lowering the OpenSearch filter score as the user scrolls down the search results on the front end. 
