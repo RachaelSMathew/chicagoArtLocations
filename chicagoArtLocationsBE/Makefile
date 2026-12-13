@@ -1,11 +1,9 @@
 dev:
-	pip3 install -r requirements.txt && docker compose down && docker volume rm chicagoartlocationsbe_opensearch-data1 chicagoartlocationsbe_opensearch-data2 && docker stop $$(docker ps -q) 2>/dev/null || true && docker system prune -af --volumes && docker compose up -d 
+	pip3 install -r requirements.txt && docker compose down -v --remove-orphans && docker compose up -d
 
-## docker system prune --volumes only removes unnamed volumes
-## 2>/dev/null || true -- suppresses the error when no containers are running
-## docker ps -q -- returns a list of all running container ids 
-## docker stop $(docker ps -q) -- stops all running containers
-## docker system prune -af --volumes -- removes all stopped containers, networks, volumes, and images
+## docker compose down -- stops and removes only this project's containers and network (from docker-compose.yml)
+## -v -- also removes this project's volumes (opensearch-data1, opensearch-data2)
+## --remove-orphans -- removes leftover containers from this project that are no longer in docker-compose.yml
 ## pip install -r requirements.txt (to install all the dependencies)
 ## python index.py (to get fast api started and server started)
 ## docker compose up -d (for open search container to start running locally) 
