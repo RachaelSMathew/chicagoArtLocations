@@ -2,7 +2,7 @@ from opensearchpy import OpenSearch, RequestsHttpConnection
 from opensearch_py_ml.ml_commons import MLCommonClient
 
 index_name = "chicago_art_installations"
-model_id = "MSJxd54BZIOukBdnJyJs"
+modelId = None
 
 client = OpenSearch(
     hosts=[{"host": "localhost", "port": 9200}],
