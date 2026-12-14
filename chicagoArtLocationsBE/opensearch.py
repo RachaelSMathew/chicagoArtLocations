@@ -19,6 +19,14 @@ client = OpenSearch(
 ml_client = MLCommonClient(client)
 
 
+## NOTE: registerModel, createIngestPipeline, createSearchPipeline and createIndex
+## are kept as a Python reference for the OpenSearch setup, but they are NOT called.
+## Running the setup from Python failed (too much data/throughput for the local node),
+## so the setup is done manually in OpenSearch Dashboards using the requests in
+## opensearch_commands_hybrid_search.json. After registering the model there,
+## update model_id above with the new model id.
+
+
 def registerModel():
     global model_id
 

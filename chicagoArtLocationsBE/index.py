@@ -143,37 +143,33 @@ async def search(
     lat: float, long: float, minDistance: float = 0, searchQuery: str = ""
 ):
     start_time = time.time()
-    results = newsearch(
-        lat, long, minDistance
-    )  ## returns 20 nearest points with a minimum distance of minDistance
-
-    resultsFurtherFiltered = []
-    if os.getenv("NODE_ENV") == "production":
-        resultsFurtherFiltered = searchingWithQueryProd(results, searchQuery, lat, long)
+    if searchQuery == "":
+        ## no query: KD tree only (both envs)
+        results = newsearch(
+            lat, long, minDistance
+        )  ## returns 20 nearest points with a minimum distance of minDistance
+    elif os.getenv("NODE_ENV") == "production":
+        ## prod query: filter the KD tree's nearest points
+        results = searchingWithQueryProd(
+            newsearch(lat, long, minDistance), searchQuery, lat, long
+        )
     else:
+        ## dev query: OpenSearch only, the KD tree is not needed
         isExactSearch = (
-            searchQuery
-            and len(searchQuery) > 1
-            and searchQuery[-1] == '"'
-            and searchQuery[0] == '"'
+            len(searchQuery) > 1 and searchQuery[-1] == '"' and searchQuery[0] == '"'
         )
         if isExactSearch:
-            if minDistance > 0:
-                return {
-                    "results": [],
-                    "count": 0,
-                    "time_seconds": time.time() - start_time,
-                }
-            resultsFurtherFiltered = searchingWithQueryDev(
-                searchQuery, lat, long, minDistance
+            ## exact search returns all results at once, so there is no next page
+            results = (
+                []
+                if minDistance > 0
+                else searchingWithQueryDev(searchQuery, lat, long, minDistance)
             )
         else:
-            resultsFurtherFiltered = searchingWithQueryDev(
-                searchQuery, lat, long, minDistance
-            )[:20]
+            results = searchingWithQueryDev(searchQuery, lat, long, minDistance)[:20]
     return {
-        "results": results if searchQuery == "" else resultsFurtherFiltered,
-        "count": len(results if searchQuery == "" else resultsFurtherFiltered),
+        "results": results,
+        "count": len(results),
         "time_seconds": time.time() - start_time,
     }
 
