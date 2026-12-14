@@ -1,4 +1,4 @@
-# chicagoArtLocations
+# Public art deserves more appreciation, but how do you know where to find it?
 
 Using the [official Chicago city data catalog](https://data.cityofchicago.org/Parks-Recreation/Parks-Chicago-Park-District-Artworks-current-/e9ef-hrzb) to find which art locations are closest to a user's current location. I am using a KD Tree to find the closest locations efficiently instead of brute force (because there are 490 locations, which would take a while). To retrieve locations, I send a GET request to [this endpoint](https://data.cityofchicago.org/resource/we8h-apcf.json), which stores location data such as coordinates, artist name, description, etc. 
 
