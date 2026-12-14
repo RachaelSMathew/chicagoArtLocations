@@ -42,7 +42,7 @@ def testKDTree():
                 {
                     "id": point["mural_registration_id"],
                     "distance": haversine(
-                        (point["latitude"], point["longitude"]), (47.8832, -87.6424)
+                        (point["latitude"], point["longitude"]), (41.8832, -87.6424)
                     ),
                 }
             )
@@ -57,20 +57,20 @@ def testKDTree():
         ## sort dist_of_chicago_to_points and dist_of_south_carolina_to_points by distance
         dist_of_chicago_to_points.sort(key=lambda x: x["distance"])
         dist_of_south_carolina_to_points.sort(key=lambda x: x["distance"])
-        dist_of_chicago_to_points = [
-            d["id"] for d in dist_of_chicago_to_points[:50]
-        ].sort()
-        dist_of_south_carolina_to_points = [
-            d["id"] for d in dist_of_south_carolina_to_points[:50]
-        ].sort()
+        dist_of_chicago_to_points = sorted(
+            [d["id"] for d in dist_of_chicago_to_points[:50]]
+        )
+        dist_of_south_carolina_to_points = sorted(
+            [d["id"] for d in dist_of_south_carolina_to_points[:50]]
+        )
 
-        coord_in_chicago = {"latitude": 47.8832, "longitude": -87.6424}
+        coord_in_chicago = {"latitude": 41.8832, "longitude": -87.6424}
         coord_in_south_carolina = {"latitude": 34.0522, "longitude": -81.0559}
         for coord in [coord_in_chicago, coord_in_south_carolina]:
             closestPoints = newsearch(coord["latitude"], coord["longitude"], 0, 50)
-            closestPoints_ids = [
-                point[1]["mural_registration_id"] for point in closestPoints
-            ].sort()
+            closestPoints_ids = sorted(
+                [point[1]["mural_registration_id"] for point in closestPoints]
+            )
             assert closestPoints_ids == (
                 dist_of_chicago_to_points
                 if coord == coord_in_chicago
