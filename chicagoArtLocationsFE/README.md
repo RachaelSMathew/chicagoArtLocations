@@ -78,7 +78,7 @@ The React app that shows the closest Chicago public art on a Mapbox map and in a
 - when a marker is clicked:
   
   - the search query is updated to the marker's `artwork_title` with quotes around it (an exact search)
-  - known bug: `'"' + artwork_title + '"' ?? "untitled"` never falls back to "untitled" (joining strings never gives null), so clicking an artwork with no title searches for `"undefined"`
+  - artworks without a title don't trigger a search when clicked (there is no title to search for)
   
   - when a marker is clicked --> finalSearchInput is updated ---> triggers api call ---> results array is updated
 

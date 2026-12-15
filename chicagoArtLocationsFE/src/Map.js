@@ -99,9 +99,10 @@ function Map() {
         element.addEventListener("mouseleave", () => popup.remove());
         element.addEventListener("click", () => {
           // do exact searching when you click on a marker
-          setFinalSearchInput(
-            '"' + result_artwork.artwork_title + '"' ?? "untitled",
-          );
+          // (skipped for artworks without a title: there is no title to search for)
+          if (result_artwork.artwork_title) {
+            setFinalSearchInput('"' + result_artwork.artwork_title + '"');
+          }
         });
         // add popup to marker
         marker.setPopup(popup);

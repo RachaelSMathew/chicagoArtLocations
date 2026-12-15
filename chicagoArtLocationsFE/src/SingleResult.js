@@ -159,12 +159,13 @@ export default function SingleResult({
     <>
       <div
         className="containerRes"
-        onClick={() =>
+        onClick={() => {
           // do exact searching when you click on a result
-          setFinalSearchInput(
-            '"' + artWorkData.artwork_title + '"' ?? "untitled",
-          )
-        }
+          // (skipped for artworks without a title: there is no title to search for)
+          if (artWorkData.artwork_title) {
+            setFinalSearchInput('"' + artWorkData.artwork_title + '"');
+          }
+        }}
         ref={resultRef}
       >
         <svg
@@ -196,7 +197,7 @@ export default function SingleResult({
           className="stickyHeader"
           style={{
             opacity: scrolledPast10Percent ? 1 : 0,
-            display: windowWidth < 390 ? "none" : "block",
+            display: windowWidth < 390 ? "none" : "flex", // flex (from .stickyHeader in App.css): title on the left, ONLINE/DIRECTIONS on the right
           }}
         >
           <i className="titleStickyHeader">

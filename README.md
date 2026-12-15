@@ -73,9 +73,5 @@ Using the [official Chicago city data catalog](https://data.cityofchicago.org/Pa
 - 5 locations fall outside Chicago and are dropped
 - several artworks share the exact same coordinates (up to 10 at one spot)
 
-## Known issues
-- Clicking a map marker or search result for an artwork with no title searches for `"undefined"`.
-
-
 ## Future Plans:
 - When a user inputs a search query locally, right now OpenSearch only uses results that have a score of 0.1 or greater. I want to improve this search by dynamically lowering the OpenSearch filter score as the user scrolls down the search results on the front end. 
