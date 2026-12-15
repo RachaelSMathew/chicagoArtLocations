@@ -1,4 +1,11 @@
+# Front end (React)
+
+The React app that shows the closest Chicago public art on a Mapbox map and in a scrollable list of results. See the [root README](../README.md) for how to run it.
+
 **API Calls made**
+
+`get_URL` is `http://localhost:8000` when running `npm run start`, and `https://stationinformation.onrender.com` in production (see SearchResultsProvider.js). The examples below use the local URL.
+
   - initial page load and current location change [GET Request]:
     ```
     axios.get(
@@ -21,6 +28,7 @@
          &minDistance=${farthestDistance},
     )
     ```
+    farthestDistance is the distance of the last result shown plus 0.0001, so the last result isn't returned again
  - when the search query changes [GET Request]
    ```
    axios.get(
@@ -69,15 +77,16 @@
   ```
 - when a marker is clicked:
   
-  - the search query is updated to be the markers div dataset.key (either `result_artwork.artwork_title` or 'untitled' if the artwork doesn't have a name)
+  - the search query is updated to the marker's `artwork_title` with quotes around it (an exact search)
+  - known bug: `'"' + artwork_title + '"' ?? "untitled"` never falls back to "untitled" (joining strings never gives null), so clicking an artwork with no title searches for `"undefined"`
   
   - when a marker is clicked --> finalSearchInput is updated ---> triggers api call ---> results array is updated
 
 ## Issues I ran into:
 1. Some searches only result in one result even though OpenSearch says there should be more
    - the issue: if there is only one search result, the containerBottom starts off already being less than the windowHeight, so if a user manually scrolls to the bottom, the setLastVisible won't register a change and a GET request will not be sent to load more results
-   - the solution: defining `startingContainerBottom` in SingleResult.js at initial load. When scrolling, it checks if the current contaierBottom is less than `startingContainerBottom`
-3. the search results were reloading every time I went to another tab and then returned
+   - the solution: SingleResult.js checks whether the last result is visible both when scrolling and every time the results change (not only on scroll), so a short list that already fits on the screen still loads more results
+2. the search results were reloading every time I went to another tab and then returned
     - the culprit:
         - `getCurrentLocation` and `watchPosition`
         - most browsers will pause geolocation updates when the tab is not active
@@ -95,8 +104,8 @@
          setCurrLocation(...
      ```
 
-      - the issue: currentLocation in isHugeCoordinateDiff is a stale value because of possibly timing and race conditions 
-        - Windsurf says it's a closure problem even though isHugeCoordinateDiff is not a closure because it's defined outside the useEffect. **Closures capture variables at creation time, not live references**.
+      - the issue: the snippet above has two bugs: `if(isHugeCoordinateDiff)` checks the function itself instead of calling it (a function is always truthy), and the arrow function uses `{ }` without `return`, so it would return `undefined` anyway
+      - it also reads a stale currentLocation: isHugeCoordinateDiff is defined inside the component, so it is a closure over the `currentLocation` from the render that created it. The `watchPosition` callback is set up once (the useEffect has an empty dependency array), so it keeps using the first version. **Closures capture variables at creation time, not live references**.
 
 <img width="686" height="228" alt="Screenshot 2026-02-16 at 1 58 06 AM" src="https://github.com/user-attachments/assets/faf75f16-6a7b-4fdf-b863-5fdf8a5c2398" />
 
@@ -126,7 +135,9 @@
      ```
 
     
-## On formatting and making files more readable and organized (prettier and eslit)
+## On formatting and making files more readable and organized (prettier and eslint)
+
+1. Prettier vs ESLint
 
 | Prettier | ESLint |
 | :--- | :---: |
@@ -157,7 +168,7 @@ Then add to settings.json
 <img width="554" height="89" alt="Screenshot 2026-01-25 at 10 21 20 PM" src="https://github.com/user-attachments/assets/cb07617a-5e51-4994-8620-bfe9739b7a89" />
 
 When conflicts can arise between ESLint rules and Prettier when it comes to formatting rules:
-  eslit turns off their formatting rules and prettier handles that instead
+  eslint-config-prettier turns off ESLint's formatting rules, and Prettier handles formatting instead
 
-4. `Npc tsc -p . —noEmit`
- `noEmit` option tells TypeScript that we only want to run type checking and do not want the compiler to output any transpiled code
+4. `npx tsc -p . --noEmit` (only for TypeScript projects; this front end is JavaScript)
+ `--noEmit` option tells TypeScript that we only want to run type checking and do not want the compiler to output any transpiled code

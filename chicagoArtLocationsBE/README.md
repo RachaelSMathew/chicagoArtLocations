@@ -1,14 +1,16 @@
 ## Pipeline
-1. Render taking the [chicago coordiates json](https://data.cityofchicago.org/resource/we8h-apcf.json) and converting to a KD Tree and stores it
+1. When the FastAPI server starts on Render, it downloads the [chicago coordinates json](https://data.cityofchicago.org/resource/we8h-apcf.json) and builds a KD Tree in memory (nothing is saved to disk)
 2. KD Tree: finds the n closest locations to the current location with a minimum distance of minDistance 
 3. In Development env: Opensearch is __only used locally__ ([why?](https://github.com/RachaelSMathew/chicagoArtLocations/blob/main/chicagoArtLocationsBE/README.md#why-im-using-opensearch-locally-only-the-bill)) to do advanced search of the description, artists name, location etc.
 4. In Prod env: Basic search is used which involves searching for the query within the concatenated version of mural fields.
-5. If you click on a map marker or a search result --> Exact search is used to find results whose artwork_title field match the query (this is done in both [prod](https://github.com/RachaelSMathew/chicagoArtLocations/blob/main/chicagoArtLocationsBE/index.py#L76-L79) and [dev](https://github.com/RachaelSMathew/chicagoArtLocations/blob/main/chicagoArtLocationsBE/opensearch.py#L88-L90))
+5. If you click on a map marker or a search result --> Exact search is used to find results whose artwork_title field matches the query (this is done in both [prod](https://github.com/RachaelSMathew/chicagoArtLocations/blob/af32cc9/chicagoArtLocationsBE/index.py#L73-L76) and [dev](https://github.com/RachaelSMathew/chicagoArtLocations/blob/af32cc9/chicagoArtLocationsBE/opensearch.py#L189-L192))
+   - prod: the whole title has to match
+   - dev: OpenSearch's `match_phrase`, so the phrase can appear anywhere in the title
 
 ## Render
 - using FREE tier --> web service instance spins down after 15 min. of inactivity
-- When you push to GitHub and render starts deploying, it runs through your GitHub workflow
-  - (e.g. if you specify requirements.txt installation and python3 index.py in the GitHub workflow, it will show in render)
+- When you push to GitHub, Render redeploys using the build and start commands set in Render's settings (e.g., `pip install -r requirements.txt` and `python3 index.py`)
+  - Render does not run the GitHub workflow. The workflow only runs `pytest` on GitHub.
   - KD tree is not created on every API GET Request 
 <img width="437" alt="Screenshot 2026-01-18 at 8 53 31 PM" src="https://github.com/user-attachments/assets/d1f597dd-dfd8-4d12-9125-21f3357f6a35" />
 <img width="411" alt="Screenshot 2026-01-18 at 11 22 03 PM" src="https://github.com/user-attachments/assets/54c8e907-0063-44fd-a69a-0fe0d6215031" />
@@ -22,13 +24,13 @@ In repo secrets and defining env variables in the GitHub workflow yml file
 <img width="584" height="424" alt="Screenshot 2026-01-19 at 1 21 25 AM" src="https://github.com/user-attachments/assets/86a94ce3-b951-4236-8418-759d9eaa3f13" />
 
 ## How to make KD Tree more accurate and faster
-**Note**: KD Trees guarantee they will return the K closest points to the query point, but <ins>will not guarantee that those K points will be returned in order</ins> 
+**Note**: KD Trees guarantee they will return the K closest points to the query point, but on their own <ins>will not guarantee that those K points will be returned in order</ins>. Here, the min-heap returns them sorted from closest to farthest.
 
-Want to test accuracy of my KDTree?: command `pytest` in root directory will run `chicagoArtLocationsBE/test_material/kd_tree_validity_test.py`
+Want to test accuracy of my KDTree?: command `pytest` in root directory will run `chicagoArtLocationsBE/test_material/kd_tree_validity_test.py`, which checks that the KD tree returns the same 50 closest points as brute force (it checks the set of points, not their order)
 
 - [x] split on axis that has more variance
-    - this results in better spatial partioning, and the tree will be more balanced
-    - this is being done using the [whichAxisShouldSplitBeDone function](https://github.com/RachaelSMathew/chicagoArtLocations/blob/main/chicagoArtLocationsBE/CoreKDFunctions.py#L19)
+    - this results in better spatial partitioning, and the tree will be more balanced
+    - this is being done using the [whichAxisSplitShouldBe function](https://github.com/RachaelSMathew/chicagoArtLocations/blob/main/chicagoArtLocationsBE/CoreKDFunctions.py#L19)
 
 - [ ] using a bucket pr KD tree (i.e., [an rednaxela tree](https://gitlab.com/agschultz/robocode-knn-benchmark/-/blob/master/ags/utils/dataStructures/trees/thirdGenKD/KdTree.java?ref_type=heads) where only leaf nodes store data) 
 
@@ -49,21 +51,20 @@ Want to test accuracy of my KDTree?: command `pytest` in root directory will run
 
 [Hybrid Search](https://docs.opensearch.org/latest/vector-search/ai-search/hybrid-search/index/#step-5-search-the-index-using-hybrid-search) within Opensearch
 
-- keyword search on description_of_artwork and artwork_title field (weight of 0.2)
-- semantic search on decription_embedding and title_embedding (weight of 0.8)
+- keyword search (`multi_match`) on the title, artist, description, address, and other fields (weight of 0.8)
+- semantic search on description_embedding and title_embedding (weight of 0.1 each)
 
 If no search query from FE ---> 
-  1. take the 20 results from this API endpoint(`/newsearch/?lat=${latitude}&long=${longitude}&minDistance=${minDistance}&searchQuery=`) and return them
+  1. the KD tree returns the 20 closest results (at least minDistance away) from this API endpoint(`/newsearch/?lat=${latitude}&long=${longitude}&minDistance=${minDistance}&searchQuery=`)
 
 If there is search query from FE ---> 
-  1. Do a hybrid Opensearch query with that search query and return results with a score of at least 0.1 
-  2. take the 20 results from this API endpoint(`/newsearch/?lat=${latitude}&long=${longitude}&minDistance=${minDistance}&searchQuery=`) and return them
-  3. Go through each result from Opensearch and return the ones that overlap with the results from bullet point 2
+  1. Do a hybrid Opensearch query with that search query and keep results with a score of at least 0.1 (and at least minDistance away)
+  2. Re-score each result as 90% relevance and 10% closeness (updateScoreBasedOnDistance) and return the top 20
 
 If there is an exact search from FE --->
-  1. Do a hybrid Opensearch query with that search query and return results with a score of at least 0.1
+  1. Do a `match_phrase` query on artwork_title (no hybrid query and no minimum score)
   2. Re-format the results into the art location dictionary type
-  3. return them all to FE (no pagination)
+  3. return them all to FE (no pagination: scroll requests with minDistance > 0 return nothing)
 
 ### Using closeness to the target location as a part of the score in the hybrid query (i.e., a decay to the score for further locations) 
 
@@ -131,7 +132,7 @@ Tried with geo_point and function_score as another hybrid query weight, and stil
 ### If OpenSearch has vector search, why not use that instead of a KD Tree?
 - wanted to challenge myself with a new data structure
 - opensearch's vector search uses [L2 Euclidean distance](https://docs.opensearch.org/latest/vector-search/getting-started/index/#step-1-create-a-vector-index) and not haversine distance
-- opensearch uses KNN search --> KD tree search is faster for lower-dimensional data
+- opensearch's vector search is *approximate* KNN (HNSW), built for high-dimensional vectors like the 384-dimension embeddings --> an exact KD tree is a better fit for 2-D coordinates
 
 <img width="413" height="187" alt="Screenshot 2026-02-01 at 9 38 27 PM" src="https://github.com/user-attachments/assets/9423ab95-1ffe-431d-83d5-4cb97695c4a9" />
 
@@ -173,7 +174,7 @@ Standard analysis (default analyzer) makes the text in the document case insensi
 ### Exact search
 
 #### Partial matching in OpenSearch
-- Match query and mutli_match
+- Match query and multi_match
 
 	match: used for partial matching of a single field
 
@@ -194,16 +195,20 @@ match on `keyword` field(exact search): returns docs that have fields that fully
 
 #### Exact matching in Opensearch
 
-Goal: find search results that contain an exact match of the search query in either their title or description(priority given to title matches)
+Goal: find search results whose title contains an exact match of the search query
 
 Used when: someone searches with `"` surrounding it. 
+
+What the code uses: `artwork_title` is mapped as `text`, and exact search uses `match_phrase` on `artwork_title` only, so the phrase can appear anywhere in the title (e.g., `"Flight"` matches "Flight Patterns"). In production (no OpenSearch), the whole title has to match.
+
+Other options I looked at:
 
 - Keyword type in OpenSearch index mapping 
 ```
 "mappings": {
     "properties": {
       "artwork_title": {
-        "type": “keyword”    ——> artword_title is NOT analyzed
+        "type": “keyword”    ——> artwork_title is NOT analyzed
       },                     ---> using "type": "text" will analyze 
     }
 }
@@ -241,8 +246,8 @@ When searching: use [term query](https://docs.opensearch.org/latest/query-dsl/te
 
 ### Hybrid search in OpenSearch and memory issues when doing automated requests from Python client 
 Goal: combining keyword search with semantic search (i.e., comparing embeddings). 
-- a semantic search on the title and description of an art search result (weight of 20% in search pipeline)
-- a keyword search on all the other fields of an art result (weight of 80% in search pipeline) 
+- a keyword search on the title, description, artist, address, and other fields of an art result (weight of 80% in search pipeline)
+- a semantic search on the title and description embeddings of an art result (weight of 10% each in search pipeline)
 
 I was initially wanting to automate the process of creating the index, the search pipeline, the ingest pipeline(see opensearch.py) but that kept on causing OOM errors and `Connection refused errors`
 
@@ -297,7 +302,7 @@ Requests in Opensearch Dashboard API:
 - Direct API calls avoid the **Python client's memory overhead**
 - Model loading happens in the OpenSearch JVM, not your Python process
 
-What happens when you send Model resistration request from Python client to opensearch:
+What happens when you send a model registration request from Python client to opensearch:
 - Python client sends small JSON request to OpenSearch
 - OpenSearch downloads the 400MB model from HuggingFace into its own JVM memory
 - OpenSearch loads the model into memory
@@ -305,7 +310,7 @@ What happens when you send Model resistration request from Python client to open
 
 | What works | Doesn't work |
 | ------------- | ------------- |
-| Creating index, ingest pipeline, search pipeline, and adding results to index through Python client | doing all these tasks through Python client |
+| Running each step (create index, ingest pipeline, search pipeline, add results to index) on its own through the Python client | Running all the steps, including registering the model, back-to-back through the Python client: the memory circuit breaker trips |
 ### Why I'm using OpenSearch locally only: the bill
 
 <img width="1149" height="450" alt="Screenshot 2026-01-20 at 11 59 07 PM" src="https://github.com/user-attachments/assets/c1b94a43-30c3-433c-8446-43e3a6c6608f" />
@@ -348,7 +353,7 @@ Chicago-art data access policy for open search collection:
       }
     ],
     "Principal": [
-      "arn:aws:iam::115044045238:user/RachaelMathewOpenSearchAllAccess"
+      "arn:aws:iam::<AWS_ACCOUNT_ID>:user/<IAM_USER_NAME>"
     ],
     "Description": "ChicagoArtAllowFullAccess_collection"
   },
@@ -370,7 +375,7 @@ Chicago-art data access policy for open search collection:
       }
     ],
     "Principal": [
-      "arn:aws:iam::115044045238:user/RachaelMathewOpenSearchAllAccess"
+      "arn:aws:iam::<AWS_ACCOUNT_ID>:user/<IAM_USER_NAME>"
     ],
     "Description": "ChicagoArtAllowFullAccess_index"
   }
@@ -405,7 +410,7 @@ Chicago-art data access policy for open search collection:
 
 ### Vocab
 
-- cluster: group of nodes(i.e., individual server instances) (manager, coordinating, machine leanring, data)
+- cluster: group of nodes(i.e., individual server instances) (manager, coordinating, machine learning, data)
 - node: a single instance of OS running on a machine, a single node has multiple shards from different indices
 - index: collection of docs, like a table or relational DB
 - shard: partition of a single OS index, primary and replica are allocated to a specific node (primary and replica will never be on the same node)
