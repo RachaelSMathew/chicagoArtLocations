@@ -1,83 +1,80 @@
-import math
 import copy
 
 
+## Min heap stored in a list: the closest point (smallest distance) is always at index 0.
+## For a node at index i:
+##   parent      = (i - 1) // 2
+##   left child  = 2 * i + 1
+##   right child = 2 * i + 2
 class MinHeapTree:
     def __init__(self, val, dist, maxHeapSize):
-        self.maxHeapSize = maxHeapSize
-        if val == None or dist == None:
-            self.tree = None
-        else:
-            self.tree = [{"distance": dist, "value": val}]
+        self.maxHeapSize = maxHeapSize  ## number of closest points convertToArr returns
+        self.tree = []
+        if val is not None and dist is not None:
+            self.tree.append({"distance": dist, "value": val})
 
     def len(self):
         return len(self.tree)
 
+    ## O(log(n)): add to the end, then move it up while it is smaller than its parent
     def append(self, val, dist):
-        if self.tree == None:
-            self.tree = [{"distance": dist, "value": val}]
-            return
         self.tree.append({"distance": dist, "value": val})
         index = len(self.tree) - 1
-        isIndexDivBy2 = index % 2 == 0
-        newIndex = (
-            math.floor(index / 2)
-            if isIndexDivBy2 == False
-            else math.floor((index / 2) - 1)
-        )
-        while newIndex >= 0:
-            if dist < self.tree[newIndex]["distance"]:
-                parentVal = self.tree[newIndex]
-                self.tree[newIndex] = {"distance": dist, "value": val}
-                self.tree[index] = parentVal
-                index = newIndex
-                newIndex = (
-                    math.floor(index / 2)
-                    if isIndexDivBy2 == False
-                    else math.floor((index / 2)) - 1
+        while index > 0:
+            parentIndex = (index - 1) // 2  ## same formula for odd and even indexes
+            if self.tree[index]["distance"] < self.tree[parentIndex]["distance"]:
+                self.tree[index], self.tree[parentIndex] = (
+                    self.tree[parentIndex],
+                    self.tree[index],
                 )
+                index = parentIndex
             else:
                 break
+        ## no cutting the list here: in a min heap only index 0 is guaranteed to be the
+        ## smallest, so the last item is not the farthest point. convertToArr takes the
+        ## maxHeapSize closest points instead.
 
-        self.tree = self.tree[0 : self.maxHeapSize]
-
+    ## O(log(n)): take the smallest (index 0), move the last item to the top,
+    ## then move it down while a child is smaller than it
     def remove(self, treeCopy):
-        if treeCopy == None:
+        if len(treeCopy) == 0:
             return None
         firstVal = treeCopy[0]
-        treeCopy[0] = treeCopy[len(treeCopy) - 1]
-        treeCopy.pop()
+        lastVal = treeCopy.pop()
+        if len(treeCopy) == 0:
+            return firstVal
+        treeCopy[0] = lastVal
         index = 0
-        rightIndex = 2 * index + 2
-        leftIndex = 2 * index + 1
-        while leftIndex <= len(treeCopy) - 1:
-            if (
-                rightIndex > len(treeCopy) - 1
-                or treeCopy[rightIndex]["distance"] <= treeCopy[leftIndex]["distance"]
-            ) and treeCopy[leftIndex]["distance"] >= treeCopy[index]["distance"]:
-                leftVal = treeCopy[leftIndex]
-                treeCopy[leftIndex] = treeCopy[index]
-                treeCopy[index] = leftVal
-                index = leftIndex
-            elif (
-                rightIndex <= len(treeCopy) - 1
-                and treeCopy[leftIndex]["distance"] <= treeCopy[rightIndex]["distance"]
-                and treeCopy[index]["distance"] <= treeCopy[rightIndex]["distance"]
-            ):
-                rightVal = treeCopy[rightIndex]
-                treeCopy[rightIndex] = treeCopy[index]
-                treeCopy[index] = rightVal
-                index = rightIndex
-            else:
-                break
-            rightIndex = 2 * index + 2
+        while True:
             leftIndex = 2 * index + 1
+            rightIndex = 2 * index + 2
+            smallestIndex = index
+            if (
+                leftIndex < len(treeCopy)
+                and treeCopy[leftIndex]["distance"]
+                < treeCopy[smallestIndex]["distance"]
+            ):
+                smallestIndex = leftIndex
+            if (
+                rightIndex < len(treeCopy)
+                and treeCopy[rightIndex]["distance"]
+                < treeCopy[smallestIndex]["distance"]
+            ):
+                smallestIndex = rightIndex
+            if smallestIndex == index:  ## both children are bigger (or missing): done
+                break
+            treeCopy[index], treeCopy[smallestIndex] = (
+                treeCopy[smallestIndex],
+                treeCopy[index],
+            )
+            index = smallestIndex
         return firstVal
 
+    ## returns the maxHeapSize closest points as (distance, value), closest first
     def convertToArr(self):
         arr = []
-        treeCopy = copy.deepcopy(self.tree)
-        for _ in range(len(treeCopy)):
+        treeCopy = list(self.tree)  ## remove() only reorders the list, values are untouched
+        for _ in range(min(self.maxHeapSize, len(treeCopy))):
             firstVal = self.remove(treeCopy)
-            arr.append((firstVal["distance"], firstVal["value"]))
+            arr.append((firstVal["distance"], copy.deepcopy(firstVal["value"])))
         return arr
