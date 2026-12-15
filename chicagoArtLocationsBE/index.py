@@ -11,7 +11,6 @@ from CoreKDFunctions import (
 )
 import time
 import os
-import copy
 from haversine import haversine, Unit
 
 if (
@@ -67,27 +66,48 @@ def isMatchProd(artwork, searchQuery, isExactSearch):
     return searchQuery.lower() in resultConcatenated.lower()
 
 
-## handles basic search and exact search when searching in production env
-## returns the pageSize closest matches that are at least minDistance away (closest first),
-## so every scroll loads a full page instead of only the matches among the next 20 points
-def searchingWithQueryProd(searchQuery, lat, long, minDistance, pageSize=20):
-    isExactSearch = (
-        len(searchQuery) > 1 and searchQuery[-1] == '"' and searchQuery[0] == '"'
-    )
-    k = pageSize
+## The FE asks for the next page with minDistance = (distance of the last result) + SAME_SPOT_MILES,
+## so a page must never end partway through results that are within SAME_SPOT_MILES of each
+## other (e.g. several artworks at the exact same coordinates), or the rest would be skipped.
+SAME_SPOT_MILES = 0.0001  ## must match the + 0.0001 in loadMoreResults (SearchResultsProvider.js)
+
+
+## returns the pageSize closest results that are at least minDistance away and pass isMatch,
+## closest first. The page can be a little longer than pageSize: it also includes any matches
+## within SAME_SPOT_MILES of its last result, so the next page doesn't skip them.
+def closestMatches(lat, long, minDistance, isMatch, pageSize=20):
+    k = pageSize + 1  ## one extra point to check whether the next point is at the same spot
     while True:
         ## k closest points that are at least minDistance away, closest first
         nearest = newsearch(lat, long, minDistance, k)
-        matches = [
-            result
-            for result in nearest
-            if isMatchProd(result[1], searchQuery, isExactSearch)
-        ]
-        ## stop once there is a full page, or once there are no more points to check
-        ## (newsearch returned fewer than k points)
-        if len(matches) >= pageSize or len(nearest) < k:
-            return [copy.deepcopy(result) for result in matches[:pageSize]]
+        matches = [result for result in nearest if isMatch(result[1])]
+        ranOut = len(nearest) < k  ## newsearch returned every point there is
+        if len(matches) >= pageSize:
+            page = matches[:pageSize]
+            for result in matches[pageSize:]:
+                if result[0] > page[-1][0] + SAME_SPOT_MILES:
+                    break
+                page.append(result)  ## same spot as the last result: keep them together
+            ## only safe to stop if every point up to the page's end has been checked
+            if ranOut or nearest[-1][0] > page[-1][0] + SAME_SPOT_MILES:
+                return page
+        elif ranOut:
+            return matches
         k *= 2  ## not enough matches yet: look at twice as many points
+
+
+## handles basic search and exact search when searching in production env
+## (uses closestMatches, so every scroll loads a full page of 20 matches)
+def searchingWithQueryProd(searchQuery, lat, long, minDistance):
+    isExactSearch = (
+        len(searchQuery) > 1 and searchQuery[-1] == '"' and searchQuery[0] == '"'
+    )
+    return closestMatches(
+        lat,
+        long,
+        minDistance,
+        lambda artwork: isMatchProd(artwork, searchQuery, isExactSearch),
+    )
 
 
 def updateScoreBasedOnDistance(results, lat, long):
@@ -143,10 +163,8 @@ async def search(
 ):
     start_time = time.time()
     if searchQuery == "":
-        ## no query: KD tree only (both envs)
-        results = newsearch(
-            lat, long, minDistance
-        )  ## returns 20 nearest points with a minimum distance of minDistance
+        ## no query: KD tree only (both envs), the 20 nearest points at least minDistance away
+        results = closestMatches(lat, long, minDistance, lambda artwork: True)
     elif os.getenv("NODE_ENV") == "production":
         ## prod query: the 20 closest matches from the KD tree
         results = searchingWithQueryProd(searchQuery, lat, long, minDistance)

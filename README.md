@@ -2,7 +2,7 @@
 
 Using the [official Chicago city data catalog](https://data.cityofchicago.org/Parks-Recreation/Parks-Chicago-Park-District-Artworks-current-/e9ef-hrzb) to find which art locations are closest to a user's current location. I am using a KD Tree to find the closest locations instead of brute force. With the dataset's 490 locations, brute force would still be fast, but a KD tree scales better as the data grows (and I wanted to build one from scratch). To retrieve locations, I send a GET request to [this endpoint](https://data.cityofchicago.org/resource/we8h-apcf.json), which stores location data such as coordinates, artist name, description, etc. 
 
-**How it works**: When the FastAPI app starts, it downloads the art data from the Chicago Data Portal and builds a KD tree in memory. The FastAPI server is hosted on Render's free tier. After loading, the user sees results from the closest art location to the furthest (as the user scrolls down, the locations become further away). The user can use the search bar to find the closest points that also contain a certain keyword.
+**How it works**: When the FastAPI app starts, it downloads the art data from the Chicago Data Portal and builds a KD tree in memory. The FastAPI server is hosted on Render's free tier. After loading, the user sees results from the closest art location to the furthest (as the user scrolls down, the locations become further away). Each page has 20 results, or a few more when several artworks share the same spot, so that a group at one location is never split across two pages. The user can use the search bar to find the closest points that also contain a certain keyword.
 - **Locally**, the search bar uses OpenSearch's hybrid search: a keyword search (matching whole words) combined with a semantic search on the title and description.
 - **In production**, OpenSearch isn't used. The search is a plain substring match across title, artist, description, and address. Each page (the first load and every scroll) returns the 20 closest matches: the backend keeps checking more of the closest locations until it has 20 matches or runs out of locations.
 - **Exact search**: when the search query is in quotation marks, it performs an exact search on the artwork_title field. Exact search can also be triggered by clicking a search result or a map marker.
@@ -48,7 +48,7 @@ Using the [official Chicago city data catalog](https://data.cityofchicago.org/Pa
     - `make dev`
       - installs `requirements-dev.txt` and starts OpenSearch and OpenSearch Dashboards in Docker
       - **Note**: it also deletes this project's OpenSearch volumes, so the OpenSearch setup below has to be redone each time
-  - In [OpenSearch Dashboards](http://localhost:5601/app/dev_tools#/console)
+  - In OpenSearch Dashboards
     - follow the API requests in `chicagoArtLocationsBE/opensearch_commands_hybrid_search.json`
       - register and deploy a model
       - create the ingest pipeline (as art locations are added to the index, the ingest pipeline will add two new fields that store vector embedding version of the description and artwork_title field)
@@ -74,7 +74,6 @@ Using the [official Chicago city data catalog](https://data.cityofchicago.org/Pa
 - several artworks share the exact same coordinates (up to 10 at one spot)
 
 ## Known issues
-- When several artworks share the same location and a page of results ends partway through them, the rest are skipped on the next scroll.
 - Clicking a map marker or search result for an artwork with no title searches for `"undefined"`.
 
 
