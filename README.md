@@ -4,10 +4,10 @@ Using the [official Chicago city data catalog](https://data.cityofchicago.org/Pa
 
 **How it works**: When the FastAPI app starts, it downloads the art data from the Chicago Data Portal and builds a KD tree in memory. The FastAPI server is hosted on Render's free tier. After loading, the user sees results from the closest art location to the furthest (as the user scrolls down, the locations become further away). The user can use the search bar to find the closest points that also contain a certain keyword.
 - **Locally**, the search bar uses OpenSearch's hybrid search: a keyword search (matching whole words) combined with a semantic search on the title and description.
-- **In production**, OpenSearch isn't used. The search is a plain substring match across title, artist, description, and address. It checks the closest locations in batches of 20 (i.e., if the first 20 locations don't contain the keyword, it moves on to the next 20, etc.) and stops at the first batch that has at least one match, so a page of results can be short.
+- **In production**, OpenSearch isn't used. The search is a plain substring match across title, artist, description, and address. Each page (the first load and every scroll) returns the 20 closest matches: the backend keeps checking more of the closest locations until it has 20 matches or runs out of locations.
 - **Exact search**: when the search query is in quotation marks, it performs an exact search on the artwork_title field. Exact search can also be triggered by clicking a search result or a map marker.
   - Locally, exact search uses OpenSearch's `match_phrase`, so the phrase can appear anywhere in the title, and all results are returned at once.
-  - In production, the whole title has to match, and results are found the same way as a normal production search (closest batches first).
+  - In production, the whole title has to match, and results are found the same way as a normal production search (20 closest matches per page).
 
 **Note**: The very first time you enter the website, it may take a couple of minutes to load. The backend is hosted on Render's free tier, which **spins down the server after 15 min. of inactivity**. When it wakes up, it re-downloads the art data from the Chicago Data Portal and rebuilds the KD tree in memory.
 
@@ -74,7 +74,6 @@ Using the [official Chicago city data catalog](https://data.cityofchicago.org/Pa
 - several artworks share the exact same coordinates (up to 10 at one spot)
 
 ## Known issues
-- In production, each scroll only loads the matches found in the next batch of 20 closest locations, so a scroll can add just one or two results instead of 20.
 - When several artworks share the same location and a page of results ends partway through them, the rest are skipped on the next scroll.
 - Clicking a map marker or search result for an artwork with no title searches for `"undefined"`.
 

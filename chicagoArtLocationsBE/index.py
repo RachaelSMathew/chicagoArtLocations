@@ -48,47 +48,46 @@ def startup_event():
         print(isTreeBalanced(kdTree))
 
 
-## handles basic search and exact search when searching in production env
-def searchingWithQueryProd(results, searchQuery, lat, long):
-    global kdTree
-    resultsFurtherFiltered = []
-    stillSearching = True
-    numClosestNeighbors = 20
-    isExactSearch = (
-        searchQuery
-        and len(searchQuery) > 1
-        and searchQuery[-1] == '"'
-        and searchQuery[0] == '"'
+def isMatchProd(artwork, searchQuery, isExactSearch):
+    if (
+        isExactSearch
+        and artwork.get("artwork_title", "").lower()
+        == searchQuery.replace('"', "").lower()
+    ):
+        return True
+    resultConcatenated = (
+        artwork.get("artwork_title", "")
+        + " "
+        + artwork.get("artist_credit", "")
+        + " "
+        + artwork.get("description_of_artwork", "")
+        + " "
+        + artwork.get("street_address", "")
     )
-    while stillSearching:
-        for result in results:
-            resultConcatenated = (
-                result[1].get("artwork_title", "")
-                + " "
-                + result[1].get("artist_credit", "")
-                + " "
-                + (result[1].get("description_of_artwork", "") + " ")
-                + result[1].get("street_address", "")
-            )
-            if (
-                isExactSearch
-                and result[1].get("artwork_title", "").lower()
-                == searchQuery.replace('"', "").lower()
-            ):
-                resultsFurtherFiltered.append(copy.deepcopy(result))
-            elif searchQuery.lower() in (resultConcatenated).lower():
-                resultsFurtherFiltered.append(copy.deepcopy(result))
+    return searchQuery.lower() in resultConcatenated.lower()
 
-        if (
-            numClosestNeighbors < kdTree.length
-            and len(resultsFurtherFiltered) == 0
-            and len(results) > 0
-        ):
-            results = newsearch(lat, long, results[-1][0], numClosestNeighbors)
-            numClosestNeighbors += 20
-        else:
-            stillSearching = False
-    return resultsFurtherFiltered
+
+## handles basic search and exact search when searching in production env
+## returns the pageSize closest matches that are at least minDistance away (closest first),
+## so every scroll loads a full page instead of only the matches among the next 20 points
+def searchingWithQueryProd(searchQuery, lat, long, minDistance, pageSize=20):
+    isExactSearch = (
+        len(searchQuery) > 1 and searchQuery[-1] == '"' and searchQuery[0] == '"'
+    )
+    k = pageSize
+    while True:
+        ## k closest points that are at least minDistance away, closest first
+        nearest = newsearch(lat, long, minDistance, k)
+        matches = [
+            result
+            for result in nearest
+            if isMatchProd(result[1], searchQuery, isExactSearch)
+        ]
+        ## stop once there is a full page, or once there are no more points to check
+        ## (newsearch returned fewer than k points)
+        if len(matches) >= pageSize or len(nearest) < k:
+            return [copy.deepcopy(result) for result in matches[:pageSize]]
+        k *= 2  ## not enough matches yet: look at twice as many points
 
 
 def updateScoreBasedOnDistance(results, lat, long):
@@ -149,10 +148,8 @@ async def search(
             lat, long, minDistance
         )  ## returns 20 nearest points with a minimum distance of minDistance
     elif os.getenv("NODE_ENV") == "production":
-        ## prod query: filter the KD tree's nearest points
-        results = searchingWithQueryProd(
-            newsearch(lat, long, minDistance), searchQuery, lat, long
-        )
+        ## prod query: the 20 closest matches from the KD tree
+        results = searchingWithQueryProd(searchQuery, lat, long, minDistance)
     else:
         ## dev query: OpenSearch only, the KD tree is not needed
         isExactSearch = (
