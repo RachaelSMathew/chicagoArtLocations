@@ -1,8 +1,9 @@
 ## functions used in both collectPointsKDTree.py and test_material/kd_tree_validity_test.py
-from MinHeap import MinHeapTree
+from MaxHeap import MaxHeapTree
 from haversine import haversine, Unit
 import urllib.request
 import json
+import math
 
 kdTree = None
 
@@ -87,8 +88,31 @@ def newsearch(lat: float, long: float, minDistance=0, k=20):
     return closestPoints
 
 
+## shortest distance (miles) from the target to the line the node splits on.
+## Every point on the other side of the split is at least this far away.
+def distanceToSplitLine(target, node, axis):
+    if axis == "latitude":
+        ## the line is latitude = node's latitude: the closest point on it is straight north/south
+        closest = (node.val["latitude"], target["longitude"])
+    else:
+        ## the line is longitude = node's longitude (a meridian). Straight east/west is NOT the
+        ## closest point on it, so find the latitude where the great circle from the target
+        ## meets the meridian at a right angle.
+        dLon = math.radians(node.val["longitude"] - target["longitude"])
+        if math.cos(dLon) <= 0:
+            return 0  ## 90+ degrees of longitude away: never prune (never happens in Chicago)
+        lat = math.degrees(
+            math.atan(math.tan(math.radians(target["latitude"])) / math.cos(dLon))
+        )
+        closest = (lat, node.val["longitude"])
+    return haversine(
+        closest, (target["latitude"], target["longitude"]), unit=Unit.MILES
+    )
+
+
 def kNearestKDTree(main_root, target, k, minDistance=0):
-    results = MinHeapTree(val=None, dist=None, maxHeapSize=k)
+    ## max heap capped at k: its top is the farthest of the k closest points found so far
+    results = MaxHeapTree(maxHeapSize=k)
 
     def getNearest(root):  ## https://www.youtube.com/watch?v=Glp7THUpGow
         if (
@@ -98,10 +122,7 @@ def kNearestKDTree(main_root, target, k, minDistance=0):
             or root.val["longitude"] > 180
             or root.val["longitude"] < -180
         ):
-            return None  ## once coordinate in the db has a Latitude 1914109.45 which is out of range [-90, 90]
-
-        nextBranch = None
-        otherBranch = None
+            return  ## once coordinate in the db has a Latitude 1914109.45 which is out of range [-90, 90]
 
         # Calculate distance to current node
         dist = haversine(
@@ -111,8 +132,8 @@ def kNearestKDTree(main_root, target, k, minDistance=0):
         )
 
         if dist >= minDistance:
-            # Add to results (class manages length to k max)
-            results.append(root.val, dist)  ## O(log(n))
+            # kept only if it is one of the k closest so far (heap stays at k max)
+            results.append(root.val, dist)  ## O(log(k))
 
         axis = root.axis
         if root.val[axis] < target[axis]:
@@ -122,32 +143,16 @@ def kNearestKDTree(main_root, target, k, minDistance=0):
             nextBranch = root.left
             otherBranch = root.right
 
-        temp = getNearest(nextBranch)
-        best = (
-            root
-            if (
-                temp == None
-                or abs(target[axis] - temp.val[axis])
-                > abs(target[axis] - root.val[axis])
-            )
-            else temp
-        )
+        ## search the side of the split the target is on first: it most likely has the closest points
+        getNearest(nextBranch)
 
-        ## (visual of exception: https://drive.google.com/file/d/1IbuNENnNDhXTKFEe0Dm7rOzIozFRNBmp/view?usp=sharing)
-        distToBest = abs(target[axis] - best.val[axis])
-        distToCurrIndex = abs(target[axis] - root.val[axis])
-
-        if distToBest >= distToCurrIndex:
-            temp = getNearest(otherBranch)
-            best = (
-                root
-                if (
-                    temp == None
-                    or abs(target[axis] - temp.val[axis])
-                    > abs(target[axis] - root.val[axis])
-                )
-                else temp
-            )
+        ## Pruning: is the split line farther than the worst of my current top k?
+        ## If yes, nothing on the other side can beat them, so skip it.
+        ## (heap not full yet = no "worst of my top k" to compare against, so keep searching)
+        if not results.isFull() or distanceToSplitLine(
+            target, root, axis
+        ) <= results.worstDistance():
+            getNearest(otherBranch)
 
     getNearest(main_root)
     return results.convertToArr()

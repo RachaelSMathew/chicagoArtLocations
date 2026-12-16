@@ -24,7 +24,9 @@ In repo secrets and defining env variables in the GitHub workflow yml file
 <img width="584" height="424" alt="Screenshot 2026-01-19 at 1 21 25 AM" src="https://github.com/user-attachments/assets/86a94ce3-b951-4236-8418-759d9eaa3f13" />
 
 ## How to make KD Tree more accurate and faster
-**Note**: KD Trees guarantee they will return the K closest points to the query point, but on their own <ins>will not guarantee that those K points will be returned in order</ins>. Here, the min-heap returns them sorted from closest to farthest.
+**Note**: KD Trees guarantee they will return the K closest points to the query point, but on their own <ins>will not guarantee that those K points will be returned in order</ins>. Here, a max-heap capped at k keeps the k closest points found so far (the farthest of them is on top), and is emptied into an array from the last index to the first, so results come back sorted from closest to farthest.
+
+**KD tree pruning**: Pruning should ask: "Is the distance to the splitting line farther than the worst of my current top-k results?" If yes, nothing on the other side can beat them, so skip it. The old check compared two nodes' positions on one axis instead (and `getNearest()` never returned a node), so every search visited all 485 nodes. It also needed the heap to be capped at k, so that a "worst of my top k" exists to compare against. Now a search visits about 70-130 nodes (median) instead of all 485.
 
 Want to test accuracy of my KDTree?: command `pytest` in root directory will run `chicagoArtLocationsBE/test_material/kd_tree_validity_test.py`, which checks that the KD tree returns the same 50 closest points as brute force (it checks the set of points, not their order)
 
