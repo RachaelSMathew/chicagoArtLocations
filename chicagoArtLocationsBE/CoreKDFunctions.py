@@ -146,6 +146,7 @@ def kNearestKDTree(main_root, target, k, minDistance=0):
         ## search the side of the split the target is on first: it most likely has the closest points
         getNearest(nextBranch)
 
+        ## (visual of exception: https://drive.google.com/file/d/1IbuNENnNDhXTKFEe0Dm7rOzIozFRNBmp/view?usp=sharing)
         ## Pruning: is the split line farther than the worst of my current top k?
         ## If yes, nothing on the other side can beat them, so skip it.
         ## (heap not full yet = no "worst of my top k" to compare against, so keep searching)
